@@ -1,0 +1,1375 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Editorial & Dynamic Portfolio — Logic to Magic</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Lato:wght@300;400;700&family=Playfair+Display:opsz,wght@5..120,500;5..120,700&display=swap" rel="stylesheet">
+
+  <style>
+    /* =========================
+       1) THEME / TOKENS
+       ========================= */
+    :root{
+      /* Light mode (default: Art Gallery) */
+      --bg-color:#ffffff;
+      --text-color:#111111;
+      --accent-blue:#2C3E50; /* trust */
+      --accent-red:#E74C3C;  /* passion */
+      --cursor-color:#E74C3C;
+
+      --muted: rgba(17,17,17,.62);
+      --hairline: rgba(17,17,17,.14);
+      --softline: rgba(17,17,17,.08);
+      --panel: rgba(17,17,17,.03);
+      --shadow: 0 24px 60px rgba(0,0,0,.10);
+
+      --serif: "Playfair Display", serif;
+      --sans: "Inter","Lato", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans JP", sans-serif;
+
+      --max: 1180px;
+      --gutter: clamp(16px, 4vw, 44px);
+      --radius: 28px;
+
+      --reveal-ease: cubic-bezier(.2,.8,.2,1);
+      --snappy: cubic-bezier(.22,1,.36,1);
+
+      --cursor-size: 12px;
+      --cursor-size-hover: 44px;
+
+      --magic: 0; /* 0..1 (scroll/hoverで増える) */
+    }
+
+    [data-theme="dark"]{
+      /* Dark mode (Midnight Modern) */
+      --bg-color:#111111;
+      --text-color:#f0f0f0;
+      --accent-blue:#3498db;
+      --accent-red:#ff7675;
+      --cursor-color:#ffffff;
+
+      --muted: rgba(240,240,240,.66);
+      --hairline: rgba(240,240,240,.18);
+      --softline: rgba(240,240,240,.10);
+      --panel: rgba(240,240,240,.04);
+      --shadow: 0 24px 60px rgba(0,0,0,.45);
+    }
+
+    /* =========================
+       2) BASE
+       ========================= */
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{
+      margin:0;
+      background: var(--bg-color);
+      color: var(--text-color);
+      font-family: var(--sans);
+      letter-spacing: .01em;
+      overflow-x:hidden;
+    }
+
+    a{color:inherit; text-decoration:none}
+    ::selection{
+      background: color-mix(in oklab, var(--accent-red) 35%, transparent);
+    }
+
+    /* subtle editorial grain */
+    body::before{
+      content:"";
+      position:fixed;
+      inset:-20%;
+      pointer-events:none;
+      opacity:.08;
+      mix-blend-mode:multiply;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(0,0,0,.12), transparent 42%),
+        radial-gradient(circle at 80% 30%, rgba(0,0,0,.10), transparent 45%),
+        radial-gradient(circle at 40% 80%, rgba(0,0,0,.10), transparent 50%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+      transform: translate3d(0,0,0);
+      z-index: 0;
+    }
+
+    .page{
+      position:relative;
+      z-index:1;
+    }
+
+    /* =========================
+       3) CUSTOM CURSOR
+       ========================= */
+    .cursor{
+      position:fixed;
+      top:0; left:0;
+      width: var(--cursor-size);
+      height: var(--cursor-size);
+      border-radius: 999px;
+      background: var(--cursor-color);
+      transform: translate3d(-50%,-50%,0);
+      pointer-events:none;
+      z-index:9999;
+      mix-blend-mode:difference;
+      transition:
+        width .22s var(--snappy),
+        height .22s var(--snappy),
+        border-radius .22s var(--snappy),
+        opacity .2s ease,
+        background .3s ease;
+      opacity:0;
+    }
+    .cursor.is-visible{opacity:1}
+    .cursor.is-hover{
+      width: var(--cursor-size-hover);
+      height: var(--cursor-size-hover);
+      border-radius: 22px;
+    }
+    .cursor.is-down{
+      transform: translate3d(-50%,-50%,0) scale(.82);
+    }
+
+    /* =========================
+       4) NAV / UTIL
+       ========================= */
+    .topbar{
+      position:fixed;
+      inset: 0 0 auto 0;
+      padding: 18px var(--gutter);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:16px;
+      z-index: 30;
+      background: color-mix(in oklab, var(--bg-color) 72%, transparent);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--softline);
+    }
+    .brand{
+      display:flex;
+      align-items:baseline;
+      gap:12px;
+      white-space:nowrap;
+    }
+    .brand .mark{
+      font-family: var(--serif);
+      font-weight:700;
+      letter-spacing:.04em;
+      font-size: 18px;
+    }
+    .brand .tag{
+      font-size:12px;
+      color: var(--muted);
+      letter-spacing:.14em;
+      text-transform:uppercase;
+    }
+    .nav{
+      display:flex;
+      align-items:center;
+      gap:18px;
+    }
+    .nav a{
+      font-size:12px;
+      letter-spacing:.14em;
+      text-transform:uppercase;
+      padding:10px 8px;
+      border-radius:999px;
+      position:relative;
+      color: color-mix(in oklab, var(--text-color) 86%, var(--muted));
+      transition: background .3s ease, color .3s ease;
+    }
+    .nav a::after{
+      content:"";
+      position:absolute;
+      left:10px;
+      right:10px;
+      bottom:8px;
+      height:1px;
+      background: color-mix(in oklab, var(--text-color) 50%, transparent);
+      transform: scaleX(0);
+      transform-origin:left;
+      transition: transform .35s var(--snappy);
+      opacity:.55;
+    }
+    .nav a:hover{
+      background: var(--panel);
+      color: var(--text-color);
+    }
+    .nav a:hover::after{transform:scaleX(1)}
+    .mode{
+      display:flex;
+      align-items:center;
+      gap:10px;
+    }
+    .mode button{
+      border:1px solid var(--hairline);
+      background: transparent;
+      color: var(--text-color);
+      padding:10px 12px;
+      border-radius:999px;
+      cursor:pointer;
+      font-size:12px;
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      transition: transform .2s var(--snappy), background .3s ease, border-color .3s ease;
+    }
+    .mode button:hover{
+      background: var(--panel);
+      transform: translateY(-1px);
+      border-color: color-mix(in oklab, var(--text-color) 22%, var(--hairline));
+    }
+
+    /* =========================
+       5) LAYOUT
+       ========================= */
+    section{
+      padding: clamp(78px, 10vh, 128px) var(--gutter);
+      border-bottom: 1px solid var(--softline);
+    }
+    .wrap{
+      max-width: var(--max);
+      margin: 0 auto;
+    }
+
+    .kicker{
+      font-size:12px;
+      letter-spacing:.18em;
+      text-transform:uppercase;
+      color: var(--muted);
+      display:flex;
+      align-items:center;
+      gap:12px;
+      margin: 0 0 16px;
+    }
+    .kicker::before{
+      content:"";
+      width: 34px;
+      height: 1px;
+      background: var(--hairline);
+    }
+
+    .h2{
+      font-family: var(--serif);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-size: clamp(34px, 4.2vw, 58px);
+      line-height: 1.02;
+      margin: 0 0 18px;
+    }
+    .lede{
+      max-width: 62ch;
+      color: var(--muted);
+      font-size: clamp(14px, 1.2vw, 16px);
+      line-height: 1.85;
+      margin: 0;
+    }
+
+    /* =========================
+       6) HERO (Typography + Split Reveal)
+       ========================= */
+    .hero{
+      min-height: 100svh;
+      display:grid;
+      place-items:center;
+      padding-top: calc(90px + 18px);
+      border-bottom: 0;
+      position:relative;
+    }
+    .hero::after{
+      /* faint editorial grid */
+      content:"";
+      position:absolute;
+      inset:0;
+      background:
+        linear-gradient(to right, transparent 0, transparent calc(50% - 1px), var(--softline) calc(50% - 1px), var(--softline) calc(50% + 1px), transparent calc(50% + 1px), transparent 100%),
+        linear-gradient(to bottom, transparent 0, transparent calc(62% - 1px), var(--softline) calc(62% - 1px), var(--softline) calc(62% + 1px), transparent calc(62% + 1px), transparent 100%);
+      opacity:.7;
+      pointer-events:none;
+    }
+
+    .hero-grid{
+      width: min(var(--max), 100%);
+      display:grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap: clamp(18px, 3vw, 44px);
+      align-items: center;
+      position:relative;
+      z-index:2;
+    }
+
+    .headline{
+      position:relative;
+      padding: 18px 0 8px;
+      border-top: 1px solid var(--softline);
+      border-bottom: 1px solid var(--softline);
+    }
+
+    .headline .big{
+      font-family: var(--serif);
+      font-weight: 700;
+      letter-spacing: -0.06em;
+      font-size: clamp(58px, 7.8vw, 118px);
+      line-height: .9;
+      margin: 0;
+      display:grid;
+      gap: 4px;
+      user-select:none;
+    }
+    .headline .big .row{
+      display:flex;
+      align-items:baseline;
+      gap: 14px;
+      flex-wrap:wrap;
+    }
+    .logic-word{
+      position:relative;
+      display:inline-grid;
+      grid-template-columns: 1fr 1fr;
+      align-items:baseline;
+      gap:0;
+      padding: 0 .02em;
+      isolation:isolate;
+    }
+    .logic-word .half{
+      display:block;
+      white-space:nowrap;
+      will-change: transform, color, clip-path, filter;
+      transition: color .45s ease, filter .45s ease;
+    }
+    .logic-word .left{
+      clip-path: inset(0 50% 0 0);
+      transform: translateX(calc(var(--split) * -1px));
+    }
+    .logic-word .right{
+      clip-path: inset(0 0 0 50%);
+      transform: translateX(calc(var(--split) * 1px));
+    }
+
+    /* "Logic -> Magic" color emergence (scroll-driven) */
+    .headline .big{
+      color: color-mix(in oklab, var(--text-color) calc(100% - (var(--magic) * 55%)), var(--accent-blue) calc(var(--magic) * 55%));
+      filter: saturate(calc(.8 + var(--magic) * .9));
+    }
+    .dot{
+      color: color-mix(in oklab, var(--text-color) calc(100% - (var(--magic) * 70%)), var(--accent-red) calc(var(--magic) * 70%));
+    }
+
+    .subcopy{
+      align-self:end;
+      justify-self:end;
+      max-width: 36ch;
+      text-align:left;
+      padding: 18px 0 0;
+      border-top: 1px solid var(--softline);
+      color: var(--muted);
+      line-height: 1.85;
+      position:relative;
+    }
+    .subcopy strong{
+      color: var(--text-color);
+      font-weight: 600;
+    }
+    .subcopy .mini{
+      display:block;
+      font-size: 12px;
+      letter-spacing:.18em;
+      text-transform:uppercase;
+      margin-bottom: 10px;
+      color: color-mix(in oklab, var(--muted) 80%, var(--text-color));
+    }
+
+    /* Main visual (revealed behind) */
+    .hero-visual{
+      grid-column: 1 / -1;
+      margin-top: clamp(18px, 3.2vw, 42px);
+      position:relative;
+      border-radius: calc(var(--radius) + 10px);
+      overflow:hidden;
+      border: 1px solid var(--softline);
+      box-shadow: var(--shadow);
+      aspect-ratio: 16 / 9;
+      background: #0f0f10;
+      isolation:isolate;
+    }
+    .hero-visual::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background:
+        radial-gradient(900px 420px at 20% 30%, color-mix(in oklab, var(--accent-blue) 62%, transparent), transparent 70%),
+        radial-gradient(800px 420px at 78% 60%, color-mix(in oklab, var(--accent-red) 62%, transparent), transparent 70%),
+        linear-gradient(135deg, rgba(255,255,255,.12), transparent 40%),
+        radial-gradient(circle at 30% 20%, rgba(255,255,255,.12), transparent 55%);
+      opacity: calc(.18 + var(--magic) * .62);
+      transition: opacity .5s ease;
+      mix-blend-mode: screen;
+    }
+    .hero-visual::after{
+      content:"";
+      position:absolute;
+      inset:0;
+      background:
+        linear-gradient(to bottom, rgba(0,0,0,.0), rgba(0,0,0,.55));
+      opacity:.75;
+      pointer-events:none;
+    }
+    .hero-visual .caption{
+      position:absolute;
+      left: 18px;
+      bottom: 16px;
+      right: 18px;
+      display:flex;
+      justify-content:space-between;
+      gap:16px;
+      align-items:flex-end;
+      font-size:12px;
+      letter-spacing:.14em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.78);
+    }
+    .hero-visual .caption span{
+      display:inline-flex;
+      gap:10px;
+      align-items:center;
+      white-space:nowrap;
+    }
+    .hero-visual .caption span::before{
+      content:"";
+      width: 36px;
+      height: 1px;
+      background: rgba(255,255,255,.25);
+    }
+    .hero-visual .cta{
+      text-transform:none;
+      letter-spacing:0;
+      font-family: var(--sans);
+      color: rgba(255,255,255,.9);
+      max-width: 56ch;
+      line-height:1.6;
+    }
+    .hero-visual .cta a{
+      display:inline-block;
+      padding: 10px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.18);
+      margin-top: 10px;
+      transition: transform .25s var(--snappy), background .3s ease, border-color .3s ease;
+      background: rgba(255,255,255,.06);
+    }
+    .hero-visual .cta a:hover{
+      transform: translateY(-2px);
+      background: rgba(255,255,255,.10);
+      border-color: rgba(255,255,255,.28);
+    }
+
+    /* Hero visual reveal mask */
+    .reveal{
+      position:relative;
+      overflow:hidden;
+    }
+    .reveal::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: var(--bg-color);
+      transform: translateX(-101%);
+      z-index: 5;
+    }
+    .reveal.is-visible::before{
+      animation: wipe .95s var(--reveal-ease) forwards;
+    }
+    @keyframes wipe{
+      0%{transform: translateX(-101%)}
+      45%{transform: translateX(0%)}
+      100%{transform: translateX(101%)}
+    }
+
+    /* =========================
+       7) ABOUT (Overlap + Hover Color)
+       ========================= */
+    .about-grid{
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: clamp(18px, 3vw, 44px);
+      align-items:center;
+      position:relative;
+    }
+    .portrait{
+      position:relative;
+      border-radius: calc(var(--radius) + 10px);
+      overflow:hidden;
+      border: 1px solid var(--softline);
+      box-shadow: var(--shadow);
+      aspect-ratio: 4 / 5;
+      background: #101113;
+      transform: translateX(6%);
+      z-index: 2;
+    }
+    .portrait .img{
+      position:absolute; inset:0;
+      background:
+        radial-gradient(500px 400px at 30% 30%, rgba(255,255,255,.14), transparent 65%),
+        linear-gradient(120deg, rgba(255,255,255,.08), transparent 50%),
+        radial-gradient(420px 360px at 78% 70%, rgba(255,255,255,.10), transparent 65%),
+        linear-gradient(180deg, rgba(0,0,0,.0), rgba(0,0,0,.55));
+      filter: grayscale(1) contrast(1.06) brightness(.98);
+      transform: scale(1.02);
+      transition: filter .45s ease, transform 1.2s ease;
+    }
+    .portrait:hover .img{
+      filter: grayscale(0) contrast(1.05) saturate(1.15);
+      transform: scale(1.07);
+    }
+    .portrait .label{
+      position:absolute;
+      left: 18px; bottom: 14px;
+      font-size:12px;
+      letter-spacing:.18em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.82);
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .portrait .label::before{
+      content:"";
+      width: 34px;
+      height: 1px;
+      background: rgba(255,255,255,.28);
+    }
+
+    .about-card{
+      border: 1px solid var(--softline);
+      background: color-mix(in oklab, var(--bg-color) 82%, var(--panel));
+      border-radius: var(--radius);
+      padding: clamp(18px, 2.6vw, 34px);
+      box-shadow: 0 18px 48px rgba(0,0,0,.06);
+      transform: translateX(-8%);
+      z-index: 3;
+    }
+    .about-card .h2{margin-bottom: 12px}
+    .about-card .lede{
+      margin: 0 0 18px;
+    }
+    .about-meta{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--softline);
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .about-meta b{
+      display:block;
+      color: var(--text-color);
+      font-weight:600;
+      letter-spacing:.08em;
+      text-transform:uppercase;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+
+    /* =========================
+       8) SKILLS (Editorial list, hover accordion-ish)
+       ========================= */
+    .skills{
+      padding-bottom: clamp(84px, 10vh, 140px);
+    }
+    .skills-list{
+      margin-top: 26px;
+      border-top: 1px solid var(--hairline);
+    }
+    .skill{
+      display:grid;
+      grid-template-columns: 1.1fr 1.4fr .5fr;
+      gap: 14px 22px;
+      padding: 18px 6px;
+      border-bottom: 1px solid var(--softline);
+      align-items:center;
+      position:relative;
+      overflow:hidden;
+      transition: background .35s ease, color .35s ease;
+    }
+    .skill::before{
+      content:"";
+      position:absolute;
+      inset:0;
+      background: linear-gradient(90deg,
+        color-mix(in oklab, var(--accent-blue) 76%, transparent),
+        color-mix(in oklab, var(--accent-red) 54%, transparent));
+      opacity:0;
+      transition: opacity .35s ease;
+      z-index:0;
+    }
+    .skill > *{position:relative; z-index:1}
+
+    .skill .name{
+      font-family: var(--serif);
+      font-weight:700;
+      letter-spacing:-.02em;
+      font-size: clamp(18px, 2vw, 22px);
+      line-height: 1.15;
+    }
+    .skill .desc{
+      color: var(--muted);
+      line-height: 1.75;
+      font-size: 13px;
+      max-width: 65ch;
+      transition: color .35s ease;
+    }
+    .skill .lvl{
+      justify-self:end;
+      font-size:12px;
+      letter-spacing:.18em;
+      text-transform:uppercase;
+      color: color-mix(in oklab, var(--muted) 74%, var(--text-color));
+      transition: color .35s ease, transform .35s var(--snappy);
+      white-space:nowrap;
+    }
+    .skill:hover::before{opacity:1}
+    .skill:hover{
+      color: #ffffff;
+      border-bottom-color: rgba(255,255,255,.14);
+    }
+    .skill:hover .desc{color: rgba(255,255,255,.86)}
+    .skill:hover .lvl{
+      color: rgba(255,255,255,.92);
+      transform: translateX(-2px);
+    }
+
+    /* accordion-ish expansion (height + blur) */
+    .skill .desc{
+      max-height: 3.6em;
+      overflow:hidden;
+      transition: max-height .5s var(--snappy), filter .35s ease, color .35s ease;
+      filter: blur(0px);
+    }
+    .skill:hover .desc{
+      max-height: 10em;
+      filter: blur(0px);
+    }
+
+    /* =========================
+       9) WORKS (Full-width stacked, title overlay, Ken Burns)
+       ========================= */
+    .works{
+      padding-left:0;
+      padding-right:0;
+    }
+    .works .wrap{
+      max-width: none;
+      margin: 0;
+    }
+    .works-head{
+      padding: 0 var(--gutter);
+      max-width: var(--max);
+      margin: 0 auto 24px;
+    }
+
+    .work{
+      position:relative;
+      height: clamp(420px, 70vh, 760px);
+      overflow:hidden;
+      border-top: 1px solid var(--softline);
+      border-bottom: 1px solid var(--softline);
+      background:#0e0f12;
+      isolation:isolate;
+    }
+    .work + .work{
+      border-top: 0;
+    }
+
+    .work .media{
+      position:absolute;
+      inset:0;
+      background:
+        radial-gradient(800px 520px at 20% 25%, rgba(255,255,255,.10), transparent 70%),
+        radial-gradient(900px 620px at 80% 70%, rgba(255,255,255,.08), transparent 70%),
+        linear-gradient(135deg, rgba(255,255,255,.10), transparent 55%),
+        linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.65));
+      transform: scale(1.08);
+      filter: saturate(calc(.55 + var(--magic) * .9)) contrast(1.06);
+      will-change: transform;
+      animation: kenburns 18s ease-in-out infinite alternate;
+      opacity: .98;
+    }
+    .work[data-variant="blue"] .media::before,
+    .work[data-variant="red"] .media::before{
+      content:"";
+      position:absolute;
+      inset:-10%;
+      background:
+        radial-gradient(900px 540px at 28% 30%,
+          color-mix(in oklab, var(--accent-blue) 70%, transparent),
+          transparent 70%),
+        radial-gradient(900px 560px at 78% 72%,
+          color-mix(in oklab, var(--accent-red) 65%, transparent),
+          transparent 72%);
+      opacity: calc(.18 + var(--magic) * .65);
+      transition: opacity .5s ease;
+      mix-blend-mode: screen;
+    }
+    .work[data-variant="red"] .media::before{
+      background:
+        radial-gradient(900px 540px at 30% 28%,
+          color-mix(in oklab, var(--accent-red) 70%, transparent),
+          transparent 70%),
+        radial-gradient(900px 560px at 76% 70%,
+          color-mix(in oklab, var(--accent-blue) 60%, transparent),
+          transparent 72%);
+    }
+
+    @keyframes kenburns{
+      0%{transform: scale(1.08) translate3d(-1.2%, -1.2%, 0)}
+      100%{transform: scale(1.16) translate3d(1.4%, 1.2%, 0)}
+    }
+
+    .work .overlay{
+      position:absolute;
+      inset:0;
+      background:
+        linear-gradient(90deg, rgba(0,0,0,.62), rgba(0,0,0,.22), rgba(0,0,0,.55));
+      opacity: .85;
+      pointer-events:none;
+    }
+    .work .inner{
+      position:relative;
+      z-index:2;
+      height:100%;
+      padding: 0 var(--gutter);
+      display:grid;
+      align-content:end;
+      padding-bottom: clamp(28px, 6vh, 56px);
+    }
+    .work .meta{
+      max-width: min(860px, 92vw);
+      display:grid;
+      gap: 12px;
+    }
+    .work .title{
+      font-family: var(--serif);
+      font-weight:700;
+      letter-spacing:-.03em;
+      font-size: clamp(34px, 5vw, 72px);
+      line-height: .95;
+      margin:0;
+      color: rgba(255,255,255,.94);
+      text-shadow: 0 22px 60px rgba(0,0,0,.55);
+    }
+    .work .desc{
+      color: rgba(255,255,255,.78);
+      line-height:1.8;
+      max-width: 62ch;
+      margin:0;
+      font-size: 14px;
+    }
+    .work .chips{
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      margin-top: 8px;
+    }
+    .chip{
+      font-size:12px;
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      color: rgba(255,255,255,.86);
+      border: 1px solid rgba(255,255,255,.18);
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.06);
+      backdrop-filter: blur(8px);
+    }
+    .work .actions{
+      display:flex;
+      gap:12px;
+      margin-top: 14px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .btn{
+      display:inline-flex;
+      align-items:center;
+      gap:10px;
+      padding: 12px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,.18);
+      color: rgba(255,255,255,.92);
+      background: rgba(255,255,255,.06);
+      transition: transform .25s var(--snappy), background .3s ease, border-color .3s ease;
+      font-size: 13px;
+      letter-spacing:.06em;
+    }
+    .btn:hover{
+      transform: translateY(-2px);
+      background: rgba(255,255,255,.10);
+      border-color: rgba(255,255,255,.28);
+    }
+    .btn .arrow{
+      width: 18px; height: 18px;
+      display:inline-block;
+      border:1px solid rgba(255,255,255,.30);
+      border-left:0;
+      border-bottom:0;
+      transform: rotate(45deg);
+      margin-left: 2px;
+    }
+
+    /* Reveal animation for works (mask slide-in) */
+    .work .mask{
+      position:absolute;
+      inset:0;
+      z-index:3;
+      background: var(--bg-color);
+      transform: translateX(-101%);
+      pointer-events:none;
+      mix-blend-mode: normal;
+    }
+    .work.is-visible .mask{
+      animation: wipe 1.05s var(--reveal-ease) forwards;
+    }
+
+    /* =========================
+       10) CONTACT (Minimal + generous whitespace)
+       ========================= */
+    .contact{
+      border-bottom: 0;
+      padding-bottom: clamp(120px, 16vh, 220px);
+    }
+    .contact-grid{
+      display:grid;
+      grid-template-columns: 1.1fr .9fr;
+      gap: clamp(18px, 3vw, 44px);
+      align-items:end;
+      border-top: 1px solid var(--softline);
+      padding-top: 28px;
+    }
+    .talk{
+      font-family: var(--serif);
+      font-weight:700;
+      letter-spacing:-.04em;
+      font-size: clamp(58px, 8vw, 124px);
+      line-height:.86;
+      margin:0;
+    }
+    .talk .magic{
+      color: color-mix(in oklab, var(--text-color) 70%, var(--accent-red));
+    }
+    .contact-card{
+      border: 1px solid var(--softline);
+      background: var(--panel);
+      border-radius: var(--radius);
+      padding: 22px 22px;
+    }
+    .contact-card p{
+      margin:0;
+      color: var(--muted);
+      line-height:1.85;
+      font-size: 14px;
+    }
+    .contact-card .row{
+      margin-top: 14px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+    }
+    .linkpill{
+      display:inline-flex;
+      align-items:center;
+      gap:10px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: color-mix(in oklab, var(--bg-color) 86%, var(--panel));
+      transition: transform .25s var(--snappy), background .3s ease, border-color .3s ease;
+      font-size: 13px;
+      color: var(--text-color);
+    }
+    .linkpill:hover{
+      transform: translateY(-2px);
+      background: color-mix(in oklab, var(--panel) 80%, var(--bg-color));
+      border-color: color-mix(in oklab, var(--text-color) 22%, var(--hairline));
+    }
+    .linkpill .dot{
+      width:8px; height:8px;
+      border-radius:999px;
+      background: var(--accent-blue);
+      filter: saturate(1.2);
+    }
+
+    footer{
+      padding: 54px var(--gutter) 80px;
+      border-top: 1px solid var(--softline);
+      color: var(--muted);
+    }
+    .footer-inner{
+      max-width: var(--max);
+      margin: 0 auto;
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:18px;
+      flex-wrap:wrap;
+    }
+    .footnote{
+      font-size:12px;
+      letter-spacing:.12em;
+      text-transform:uppercase;
+      line-height: 1.8;
+    }
+    .footnote b{
+      color: var(--text-color);
+      letter-spacing:.16em;
+    }
+
+    /* =========================
+       11) INTERSECTION VISIBILITY + PARALLAX BASICS
+       ========================= */
+    .io{
+      opacity:0;
+      transform: translateY(16px);
+      transition: opacity .8s var(--reveal-ease), transform .8s var(--reveal-ease);
+      will-change: opacity, transform;
+    }
+    .io.is-visible{
+      opacity:1;
+      transform: translateY(0);
+    }
+
+    /* Parallax targets */
+    [data-parallax]{
+      will-change: transform;
+      transform: translate3d(0, calc(var(--py, 0px)), 0);
+    }
+
+    /* =========================
+       12) RESPONSIVE
+       ========================= */
+    @media (max-width: 940px){
+      .hero-grid{grid-template-columns: 1fr}
+      .subcopy{justify-self:start}
+      .about-grid{grid-template-columns: 1fr}
+      .portrait{transform:none}
+      .about-card{transform:none}
+      .skills .skill{grid-template-columns: 1fr}
+      .skill .lvl{justify-self:start}
+      .contact-grid{grid-template-columns: 1fr}
+    }
+
+    /* Accessibility: reduced motion */
+    @media (prefers-reduced-motion: reduce){
+      html{scroll-behavior:auto}
+      .work .media{animation:none}
+      .io{transition:none}
+      .reveal.is-visible::before, .work.is-visible .mask{animation:none; transform: translateX(101%)}
+      .cursor{transition:none}
+    }
+  </style>
+</head>
+
+<body>
+  <div class="cursor" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark">Logic to Magic</span>
+      <span class="tag">Editorial & Dynamic</span>
+    </div>
+
+    <nav class="nav" aria-label="Primary">
+      <a class="hoverable" href="#about">About</a>
+      <a class="hoverable" href="#skills">Skills</a>
+      <a class="hoverable" href="#works">Works</a>
+      <a class="hoverable" href="#contact">Contact</a>
+    </nav>
+
+    <div class="mode">
+      <button id="themeToggle" class="hoverable" type="button" aria-label="Toggle theme">Mode</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="hero-grid wrap">
+        <div class="headline">
+          <p class="kicker"><span>Manifesto</span></p>
+
+          <h1 class="big">
+            <span class="row">
+              <span class="logic-word" aria-label="COLORS LOGIC.">
+                <span class="half left">COLORS</span>
+                <span class="half right">COLORS</span>
+              </span>
+              <span class="logic-word">
+                <span class="half left">LOGIC<span class="dot">.</span></span>
+                <span class="half right">LOGIC<span class="dot">.</span></span>
+              </span>
+            </span>
+          </h1>
+        </div>
+
+        <div class="subcopy io" data-parallax="0.20">
+          <span class="mini">From monochrome to meaning</span>
+          <strong>論理</strong>の余白に、<strong>魔法</strong>の色彩を。<br>
+          スクロールとホバーで、静かな紙面が動き出す。
+        </div>
+
+        <div class="hero-visual reveal io" data-parallax="-0.10">
+          <div class="caption">
+            <span>Scroll to reveal</span>
+            <div class="cta">
+              Editorial grid / asymmetry / motion.<br>
+              <a class="hoverable" href="#works">View selected works</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section id="about">
+      <div class="wrap">
+        <p class="kicker">About</p>
+        <div class="about-grid">
+          <div class="portrait reveal io" data-parallax="-0.18">
+            <div class="img" aria-hidden="true"></div>
+            <div class="label">Profile / monochrome → color</div>
+          </div>
+
+          <article class="about-card io" data-parallax="0.10">
+            <h2 class="h2">Editorial craft, engineered motion.</h2>
+            <p class="lede">
+              海外雑誌のようなタイポグラフィと余白をベースに、インタラクションで色が立ち上がる体験を設計します。
+              「見た目の美しさ」を「触れたときの必然」へ。Logic を起点に、Magic を制御します。
+            </p>
+
+            <div class="about-meta">
+              <div>
+                <b>Focus</b>
+                Editorial UI / Motion / Micro-interaction
+              </div>
+              <div>
+                <b>Stack</b>
+                HTML / CSS / JS (Vanilla), Web Animations
+              </div>
+              <div>
+                <b>Principle</b>
+                Contrast, rhythm, restraint, meaning
+              </div>
+              <div>
+                <b>Method</b>
+                Prototype fast → refine details → ship
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SKILLS -->
+    <section class="skills" id="skills">
+      <div class="wrap">
+        <p class="kicker">Skills</p>
+        <h2 class="h2">Simple lines. Deep capability.</h2>
+        <p class="lede">
+          カードではなく罫線で整えたリスト。ホバーで色が現れ、内容がふわりと広がる “静かなアコーディオン”。
+        </p>
+
+        <div class="skills-list io">
+          <div class="skill hoverable">
+            <div class="name">Typography Systems</div>
+            <div class="desc">セリフ体とサンセリフ体の緊張感を設計。見出し・本文・キャプションの階層を編集的に最適化。</div>
+            <div class="lvl">Expert</div>
+          </div>
+          <div class="skill hoverable">
+            <div class="name">Motion & Reveal</div>
+            <div class="desc">Intersection Observerで“出現のリズム”を制御。マスクのスライド、分割テキスト、視線誘導の動き。</div>
+            <div class="lvl">Advanced</div>
+          </div>
+          <div class="skill hoverable">
+            <div class="name">Frontend Engineering</div>
+            <div class="desc">CSS変数によるテーマ設計、パララックスの最小実装、軽量で保守性の高い構成（Vanilla中心）。</div>
+            <div class="lvl">Advanced</div>
+          </div>
+          <div class="skill hoverable">
+            <div class="name">Art Direction</div>
+            <div class="desc">モノトーンから意味のある色へ。ブランドの“トーン”を可視化し、体験に落とし込む。</div>
+            <div class="lvl">Strong</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WORKS -->
+    <section class="works" id="works">
+      <div class="works-head">
+        <p class="kicker">Works</p>
+        <h2 class="h2">Large imagery, slow confidence.</h2>
+        <p class="lede">
+          画面幅いっぱいのビジュアルを縦に積層。常にゆっくりズームし、スクロールでマスクが剥がれて現れます。
+        </p>
+      </div>
+
+      <article class="work" data-variant="blue">
+        <div class="media" aria-hidden="true"></div>
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="mask" aria-hidden="true"></div>
+        <div class="inner">
+          <div class="meta io" data-parallax="0.06">
+            <h3 class="title">Museum Index</h3>
+            <p class="desc">静謐なグリッドに、情報のリズムを刻む。ホバーで色が立ち上がる“展示目録”のUI。</p>
+            <div class="chips">
+              <span class="chip">Editorial</span>
+              <span class="chip">Grid</span>
+              <span class="chip">Micro Motion</span>
+            </div>
+            <div class="actions">
+              <a class="btn hoverable" href="#contact">Request details <span class="arrow" aria-hidden="true"></span></a>
+              <a class="btn hoverable" href="#skills">See process <span class="arrow" aria-hidden="true"></span></a>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="work" data-variant="red">
+        <div class="media" aria-hidden="true"></div>
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="mask" aria-hidden="true"></div>
+        <div class="inner">
+          <div class="meta io" data-parallax="0.08">
+            <h3 class="title">Color Manifest</h3>
+            <p class="desc">モノトーンの論理から、意味のある色へ。スクロールと分割タイポで語るポートフォリオ。</p>
+            <div class="chips">
+              <span class="chip">Logic to Magic</span>
+              <span class="chip">Reveal</span>
+              <span class="chip">Parallax</span>
+            </div>
+            <div class="actions">
+              <a class="btn hoverable" href="#contact">Let’s collaborate <span class="arrow" aria-hidden="true"></span></a>
+              <a class="btn hoverable" href="#top">Back to hero <span class="arrow" aria-hidden="true"></span></a>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="work" data-variant="blue">
+        <div class="media" aria-hidden="true"></div>
+        <div class="overlay" aria-hidden="true"></div>
+        <div class="mask" aria-hidden="true"></div>
+        <div class="inner">
+          <div class="meta io" data-parallax="0.05">
+            <h3 class="title">Midnight Commerce</h3>
+            <p class="desc">ダークモード前提のラグジュアリーEC。余白とタイポのコントラストで“高級感”を実装。</p>
+            <div class="chips">
+              <span class="chip">Dark UI</span>
+              <span class="chip">Performance</span>
+              <span class="chip">Detail</span>
+            </div>
+            <div class="actions">
+              <a class="btn hoverable" href="#contact">Discuss a build <span class="arrow" aria-hidden="true"></span></a>
+              <a class="btn hoverable" href="#about">About me <span class="arrow" aria-hidden="true"></span></a>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- CONTACT -->
+    <section class="contact" id="contact">
+      <div class="wrap">
+        <p class="kicker">Contact</p>
+        <div class="contact-grid">
+          <h2 class="talk">Let’s <span class="magic">Talk</span></h2>
+
+          <div class="contact-card io" data-parallax="-0.08">
+            <p>
+              相談・制作依頼・レビューなど、お気軽に。<br>
+              “論理”を整え、“魔法”を宿す体験を一緒に作りましょう。
+            </p>
+            <div class="row">
+              <a class="linkpill hoverable" href="mailto:hello@example.com"><span class="dot"></span>Email</a>
+              <a class="linkpill hoverable" href="#" onclick="return false;"><span class="dot"></span>Behance</a>
+              <a class="linkpill hoverable" href="#" onclick="return false;"><span class="dot"></span>GitHub</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="footer-inner">
+        <div class="footnote">
+          <b>Logic to Magic</b><br>
+          Editorial portfolio — single-file build
+        </div>
+        <div class="footnote">
+          © <span id="year"></span> / Crafted with whitespace & intent
+        </div>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    /* =========================================
+       Editorial & Dynamic — Logic to Magic
+       - Custom cursor
+       - Scroll-driven split headline
+       - IntersectionObserver reveal
+       - Subtle parallax
+       - Theme toggle (CSS vars)
+       ========================================= */
+
+    const root = document.documentElement;
+    const cursor = document.querySelector('.cursor');
+    const hoverables = () => document.querySelectorAll('a, button, .hoverable');
+
+    // ---------- Theme toggle (persist) ----------
+    const THEME_KEY = "editorialTheme";
+    const btn = document.getElementById('themeToggle');
+
+    function setTheme(mode){
+      if(mode === "dark"){
+        root.setAttribute("data-theme","dark");
+      }else{
+        root.removeAttribute("data-theme");
+      }
+      localStorage.setItem(THEME_KEY, mode);
+    }
+
+    const saved = localStorage.getItem(THEME_KEY);
+    if(saved === "dark") setTheme("dark");
+
+    btn.addEventListener('click', () => {
+      const isDark = root.getAttribute("data-theme") === "dark";
+      setTheme(isDark ? "light" : "dark");
+    });
+
+    // ---------- Custom cursor ----------
+    let mouseX = window.innerWidth * 0.5;
+    let mouseY = window.innerHeight * 0.5;
+    let curX = mouseX, curY = mouseY;
+
+    window.addEventListener('mousemove', (e) => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+      cursor.classList.add('is-visible');
+    }, {passive:true});
+
+    window.addEventListener('mouseleave', () => {
+      cursor.classList.remove('is-visible');
+    });
+
+    window.addEventListener('mousedown', () => cursor.classList.add('is-down'));
+    window.addEventListener('mouseup', () => cursor.classList.remove('is-down'));
+
+    function bindHoverables(){
+      hoverables().forEach(el => {
+        el.addEventListener('mouseenter', () => cursor.classList.add('is-hover'));
+        el.addEventListener('mouseleave', () => cursor.classList.remove('is-hover'));
+      });
+    }
+    bindHoverables();
+
+    // Smooth cursor follow (lerp)
+    function raf(){
+      curX += (mouseX - curX) * 0.18;
+      curY += (mouseY - curY) * 0.18;
+      cursor.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%,-50%)`;
+      requestAnimationFrame(raf);
+    }
+    requestAnimationFrame(raf);
+
+    // ---------- Intersection Observer: reveal ----------
+    const ioEls = document.querySelectorAll('.io, .reveal, .work');
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if(entry.isIntersecting){
+          entry.target.classList.add('is-visible');
+        }
+      });
+    }, { threshold: 0.18 });
+
+    ioEls.forEach(el => observer.observe(el));
+
+    // ---------- Scroll-driven headline split + "magic" variable ----------
+    const wordEls = document.querySelectorAll('.logic-word');
+    const hero = document.querySelector('.hero');
+
+    function clamp(n, min, max){ return Math.max(min, Math.min(max, n)); }
+
+    function updateHero(){
+      const rect = hero.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+
+      // progress: 0 (top) -> 1 (hero exits)
+      const progress = clamp((0 - rect.top) / (rect.height * 0.75), 0, 1);
+
+      // split amount in px (letters tear apart)
+      const split = 0 + progress * 46; // tune
+      root.style.setProperty('--magic', progress.toFixed(4));
+
+      wordEls.forEach(w => {
+        w.style.setProperty('--split', split.toFixed(2));
+      });
+    }
+    updateHero();
+    window.addEventListener('scroll', updateHero, {passive:true});
+    window.addEventListener('resize', updateHero);
+
+    // ---------- Parallax (subtle): data-parallax speed ----------
+    const parallaxTargets = [...document.querySelectorAll('[data-parallax]')];
+
+    function updateParallax(){
+      const vh = window.innerHeight || 1;
+      for(const el of parallaxTargets){
+        const speed = parseFloat(el.getAttribute('data-parallax')) || 0;
+        const r = el.getBoundingClientRect();
+
+        // element center offset from viewport center
+        const offset = (r.top + r.height/2) - (vh/2);
+        const py = offset * speed * -0.12; // subtle
+        el.style.setProperty('--py', `${py.toFixed(2)}px`);
+      }
+    }
+    updateParallax();
+    window.addEventListener('scroll', updateParallax, {passive:true});
+    window.addEventListener('resize', updateParallax);
+
+    // ---------- Footer year ----------
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    // ---------- Progressive enhancement: keyboard focus ring ----------
+    // (mouse操作時は控えめ、Tab時だけ見せる)
+    let usingKeyboard = false;
+    window.addEventListener('keydown', (e) => {
+      if(e.key === 'Tab'){
+        usingKeyboard = true;
+        document.body.classList.add('kb');
+      }
+    });
+    window.addEventListener('mousedown', () => {
+      if(usingKeyboard){
+        usingKeyboard = false;
+        document.body.classList.remove('kb');
+      }
+    });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      .kb a:focus-visible, .kb button:focus-visible{
+        outline: 2px solid color-mix(in oklab, var(--accent-blue) 70%, var(--text-color));
+        outline-offset: 3px;
+        border-radius: 999px;
+      }
+    `;
+    document.head.appendChild(style);
+  </script>
+</body>
+</html>
